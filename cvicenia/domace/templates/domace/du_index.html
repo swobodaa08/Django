@@ -1,0 +1,9 @@
+{% extends "ulohy/base.html" %}
+{% block titulok %}Domáce úlohy{% endblock %}
+{% block obsah %}
+<h1>Domáce úlohy</h1>
+<ul>
+    <li><a href="{% url 'du2_vizitka' %}">DU2 – Vizitka</a></li>
+    <li><a href="{% url 'du3_teplota' %}">DU3 – Prevod teploty</a></li>
+</ul>
+{% endblock %}

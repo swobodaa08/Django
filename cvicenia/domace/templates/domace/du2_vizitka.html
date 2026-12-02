@@ -1,3 +1,6 @@
+{% extends "ulohy/base.html" %}
+{% block titulok %}DU2 – Vizitka{% endblock %}
+{% block obsah %}
 <h1>{{ meno }}</h1>
 <p>Trieda: {{ trieda }}</p>
 <p>Vek: {{ vek }}</p>
@@ -15,3 +18,4 @@
     <li>Žiadne predmety</li>
     {% endfor %}
 </ol>
+{% endblock %}

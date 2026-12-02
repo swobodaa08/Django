@@ -6,6 +6,9 @@ def meno(request):
     }
     return render(request, "domace/meno.html", meno)
 
+def du_index(request):
+    return render(request, "domace/du_index.html")
+
 def du2_vizitka(request):
     vizitka = {
         "meno": "Samuel Svoboda",
