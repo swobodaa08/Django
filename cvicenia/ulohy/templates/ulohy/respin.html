@@ -1,0 +1,833 @@
+{% extends "ulohy/base.html" %}
+{% load l10n %}
+{% block titulok %}Respin Joker 243{% endblock %}
+{% block obsah %}
+
+<style>
+    .stav {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 600;
+        margin-bottom: 1rem;
+    }
+
+    /* ===== Automat ===== */
+    .automat-obal {
+        position: relative;
+        margin-bottom: 1.2rem;
+    }
+
+    .automat {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 6px;
+        padding: 14px;
+        border-radius: 18px;
+        background: linear-gradient(160deg, #f9a8d4, #ec4899 60%, #db2777);
+        border: 4px solid #be185d;
+        box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(190, 24, 93, 0.35);
+    }
+
+    /* jeden buben = okno s 3 symbolmi */
+    .valec {
+        position: relative;
+        overflow: hidden;
+        border-radius: 10px;
+        background: linear-gradient(#ffffff, #fdf2f8 50%, #ffffff);
+        box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.3);
+    }
+
+    /* tieň hore a dole, aby to vyzeralo ako valec */
+    .valec::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+        background: linear-gradient(rgba(0, 0, 0, 0.22), transparent 28%, transparent 72%, rgba(0, 0, 0, 0.22));
+    }
+
+    .bunka {
+        aspect-ratio: 1 / 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: clamp(1.8rem, 8vw, 3rem);
+        border-bottom: 1px solid rgba(190, 24, 93, 0.18);
+        user-select: none;
+    }
+
+    .valec > .bunka:nth-child(3) {
+        border-bottom: 0;
+    }
+
+    .bunka.joker {
+        background: #ede9fe;
+    }
+
+    /* pás symbolov, ktorý sa pri točení posúva zhora nadol */
+    .pas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1;
+        background: #fff;
+        will-change: transform, filter;
+    }
+
+    /* zamknuté bunky (Joker a výherné symboly počas respinu) */
+    .bunka.zamknute {
+        background: #fffbeb;
+        box-shadow: inset 0 0 0 3px gold, inset 0 0 14px rgba(255, 190, 0, 0.75);
+    }
+
+    .bunka.klon {
+        position: absolute;
+        left: 0;
+        right: 0;
+        z-index: 2;
+        aspect-ratio: auto;
+    }
+
+    .bunka.zamok-pop {
+        animation: zamok-pop 0.7s ease-out;
+    }
+
+    @keyframes zamok-pop {
+        0% { box-shadow: inset 0 0 0 3px gold, inset 0 0 40px 10px rgba(255, 215, 0, 1); }
+        100% { box-shadow: inset 0 0 0 3px gold, inset 0 0 14px rgba(255, 190, 0, 0.75); }
+    }
+
+    /* výherné symboly: žiara + poskakovanie */
+    .bunka.vyherna {
+        position: relative;
+        z-index: 3;
+        animation: pulz 0.9s ease-in-out infinite, vyhra-skok 0.9s ease-in-out infinite;
+    }
+
+    @keyframes pulz {
+        0%, 100% { background: #fff; box-shadow: inset 0 0 0 3px #f59e0b; }
+        50% { background: #fef3c7; box-shadow: inset 0 0 0 3px #f59e0b, inset 0 0 22px rgba(245, 158, 11, 0.9); }
+    }
+
+    @keyframes vyhra-skok {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.1); }
+    }
+
+    /* nápis RESPIN */
+    .znacka {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        z-index: 10;
+        font-size: clamp(2rem, 9vw, 3.4rem);
+        font-weight: 900;
+        letter-spacing: 3px;
+        color: #fde047;
+        -webkit-text-stroke: 2px #7c2d12;
+        text-shadow: 0 4px 0 #9a3412, 0 0 28px rgba(253, 224, 71, 0.9);
+        opacity: 0;
+    }
+
+    .znacka small {
+        font-size: 0.55em;
+        letter-spacing: 2px;
+        color: #fff;
+    }
+
+    .znacka.ukaz {
+        animation: znacka-pop 1.1s ease-out forwards;
+    }
+
+    @keyframes znacka-pop {
+        0% { opacity: 0; transform: scale(0.4); }
+        25% { opacity: 1; transform: scale(1.15); }
+        75% { opacity: 1; transform: scale(1); }
+        100% { opacity: 0; transform: scale(1.3); }
+    }
+
+    /* odznak s násobičom v rohu automatu */
+    .nasobic {
+        position: absolute;
+        top: -14px;
+        right: 14px;
+        z-index: 15;
+        padding: 0.15rem 0.9rem;
+        border-radius: 999px;
+        font-weight: 900;
+        font-size: 1.3rem;
+        color: #fff;
+        background: linear-gradient(#f97316, #dc2626);
+        border: 3px solid #fde047;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+        pointer-events: none;
+    }
+
+    .nasobic.pop {
+        animation: nasobic-pop 0.6s cubic-bezier(.2, 1.6, .4, 1);
+    }
+
+    @keyframes nasobic-pop {
+        from { transform: scale(0.3); }
+        to   { transform: scale(1); }
+    }
+
+    /* ===== Výherné okno cez automat ===== */
+    .vyhra-okno {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        border-radius: 18px;
+        background: rgba(60, 5, 35, 0);
+        transition: background 0.3s;
+        -webkit-tap-highlight-color: transparent;
+        outline: none;
+    }
+
+    .vyhra-okno.ukaz {
+        background: rgba(60, 5, 35, 0.55);
+    }
+
+    .vyhra-karta {
+        text-align: center;
+        padding: 1.2rem 2.2rem 1rem;
+        border-radius: 20px;
+        background: linear-gradient(160deg, #fffbeb, #fde68a 60%, #fbbf24);
+        border: 4px solid #b45309;
+        box-shadow: 0 0 0 4px #fde047, 0 0 40px rgba(253, 224, 71, 0.9), 0 10px 30px rgba(0, 0, 0, 0.45);
+        transform: scale(0.3);
+        opacity: 0;
+    }
+
+    .vyhra-okno.ukaz .vyhra-karta {
+        animation: vyhra-pop 0.55s cubic-bezier(.2, 1.4, .4, 1) forwards,
+                   vyhra-dych 1.6s ease-in-out 0.55s infinite;
+    }
+
+    @keyframes vyhra-pop {
+        from { transform: scale(0.3) rotate(-6deg); opacity: 0; }
+        to   { transform: scale(1) rotate(0); opacity: 1; }
+    }
+
+    @keyframes vyhra-dych {
+        0%, 100% { transform: scale(1); }
+        50%      { transform: scale(1.05); }
+    }
+
+    .vyhra-nadpis {
+        font-size: clamp(1.1rem, 5vw, 1.6rem);
+        font-weight: 900;
+        letter-spacing: 4px;
+        color: #9a3412;
+    }
+
+    .vyhra-suma {
+        font-size: clamp(2.4rem, 12vw, 4.2rem);
+        font-weight: 900;
+        line-height: 1.1;
+        color: #fff;
+        -webkit-text-stroke: 2px #7c2d12;
+        text-shadow: 0 4px 0 #9a3412, 0 0 24px rgba(255, 255, 255, 0.8);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .vyhra-info {
+        font-weight: 700;
+        color: #7c2d12;
+        min-height: 1.2em;
+    }
+
+    .vyhra-hint {
+        margin-top: 0.5rem;
+        font-size: 0.8rem;
+        color: #92400e;
+        opacity: 0.8;
+    }
+
+    /* ===== Úrovne výhry: VÝHRA -> BIG -> MEGA -> EPIC -> LEGENDARY ===== */
+    .vyhra-okno { overflow: hidden; }
+    .vyhra-karta { position: relative; z-index: 1; }
+    .vyhra-nadpis { transition: color 0.3s; }
+
+    .vyhra-nadpis.tier-pop {
+        animation: nadpis-pop 0.5s cubic-bezier(.2, 1.6, .4, 1);
+    }
+
+    @keyframes nadpis-pop {
+        from { transform: scale(0.4); }
+        to   { transform: scale(1); }
+    }
+
+    .vyhra-okno[data-tier="1"] .vyhra-nadpis { font-size: clamp(1.4rem, 6.5vw, 2rem); }
+    .vyhra-okno[data-tier="2"] .vyhra-nadpis { font-size: clamp(1.5rem, 7vw, 2.3rem); }
+    .vyhra-okno[data-tier="3"] .vyhra-nadpis { font-size: clamp(1.6rem, 7.5vw, 2.6rem); }
+    .vyhra-okno[data-tier="4"] .vyhra-nadpis { font-size: clamp(1.5rem, 7vw, 2.4rem); }
+
+    /* BIG WIN: oranžová */
+    .vyhra-okno[data-tier="1"] .vyhra-karta {
+        background: linear-gradient(160deg, #fff7ed, #fdba74 60%, #f97316);
+        border-color: #9a3412;
+        box-shadow: 0 0 0 4px #fb923c, 0 0 50px rgba(249, 115, 22, 0.95), 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .vyhra-okno[data-tier="1"] .vyhra-nadpis { color: #7c2d12; }
+
+    /* MEGA WIN: ružová */
+    .vyhra-okno[data-tier="2"] .vyhra-karta {
+        background: linear-gradient(160deg, #fdf2f8, #f9a8d4 60%, #ec4899);
+        border-color: #831843;
+        box-shadow: 0 0 0 4px #f472b6, 0 0 60px rgba(236, 72, 153, 0.95), 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .vyhra-okno[data-tier="2"] .vyhra-nadpis { color: #831843; }
+
+    /* EPIC WIN: fialová */
+    .vyhra-okno[data-tier="3"] .vyhra-karta {
+        background: linear-gradient(160deg, #f5f3ff, #c4b5fd 55%, #7c3aed);
+        border-color: #3b0764;
+        box-shadow: 0 0 0 4px #a78bfa, 0 0 70px rgba(139, 92, 246, 1), 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+    .vyhra-okno[data-tier="3"] .vyhra-nadpis { color: #3b0764; }
+
+    /* LEGENDARY WIN: tmavá so zlatom, farby sa preliievajú */
+    .vyhra-okno[data-tier="4"] .vyhra-karta {
+        background: linear-gradient(160deg, #422006, #1c1917 55%, #713f12);
+        border-color: #fde047;
+        box-shadow: 0 0 0 4px #f59e0b, 0 0 80px rgba(253, 224, 71, 1), 0 10px 30px rgba(0, 0, 0, 0.6);
+    }
+    .vyhra-okno[data-tier="4"] .vyhra-nadpis { color: #fde047; }
+    .vyhra-okno[data-tier="4"] .vyhra-info,
+    .vyhra-okno[data-tier="4"] .vyhra-hint { color: #fde68a; }
+    .vyhra-okno.ukaz[data-tier="4"] .vyhra-karta {
+        animation: vyhra-pop 0.55s cubic-bezier(.2, 1.4, .4, 1) forwards,
+                   vyhra-dych 1.2s ease-in-out 0.55s infinite,
+                   duha 3s linear infinite;
+    }
+
+    @keyframes duha {
+        from { filter: hue-rotate(0deg); }
+        to   { filter: hue-rotate(360deg); }
+    }
+
+    /* padajúce mince */
+    .castice {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .minca {
+        position: absolute;
+        top: -2.5rem;
+        animation: minca-pad linear forwards;
+    }
+
+    @keyframes minca-pad {
+        from { top: -2.5rem; transform: rotate(0deg); }
+        to   { top: 110%; transform: rotate(540deg); }
+    }
+
+    .skryte,
+    .vyhra-okno.skryte,
+    .nasobic.skryte {
+        display: none;
+    }
+
+    .objav {
+        animation: objav 0.6s ease-out;
+    }
+
+    @keyframes objav {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: none; }
+    }
+
+    button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+</style>
+
+<h1>Respin Joker 243</h1>
+
+<div class="stav">
+    <span>Kredit: <b id="kredit" data-konec="{{ kredit|floatformat:2 }}">{{ kredit|floatformat:2 }}</b></span>
+    <span>Stávka: {{ stavka }} €</span>
+</div>
+
+<div class="automat-obal">
+    <div class="automat" id="automat">
+        {% for stlpec in bubny %}
+            <div class="valec">
+                {% for b in stlpec %}
+                    <div class="bunka{% if b.symbol == joker %} joker{% endif %}{% if b.zamknute %} zamknute{% endif %}">{{ b.symbol }}</div>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    </div>
+
+    <div class="nasobic skryte" id="nasobic" aria-hidden="true"></div>
+    <div class="znacka" id="znacka" aria-hidden="true"></div>
+
+    <div class="vyhra-okno skryte" id="vyhraOkno" role="button" tabindex="0" aria-label="Zavrieť výhru">
+        <div class="castice" id="castice"></div>
+        <div class="vyhra-karta">
+            <div class="vyhra-nadpis" id="vyhraNadpis">VÝHRA</div>
+            <div class="vyhra-suma" id="vyhraSuma">0</div>
+            <div class="vyhra-info" id="vyhraInfo"></div>
+            <div class="vyhra-hint">Klikni pre pokračovanie</div>
+        </div>
+    </div>
+</div>
+
+<form method="post" id="forma">
+    {% csrf_token %}
+    <input type="hidden" name="kredit" value="{{ kredit|unlocalize }}">
+    <label for="stavka">Stávka:</label>
+    <select name="stavka" id="stavka">
+        {% for s in stavky %}
+            <option value="{{ s }}" {% if s == stavka %}selected{% endif %}>{{ s }} €</option>
+        {% endfor %}
+    </select>
+    <button type="submit" name="spin">Točiť</button> <small class="text-muted">alebo medzerník</small>
+    <button type="submit" name="reset" formnovalidate>Obnoviť kredit</button>
+</form>
+
+{% if sprava %}
+    <p>{{ sprava }}</p>
+{% endif %}
+
+<div id="vysledok">
+{% if celkova_vyhra is not None %}
+    {% if vyhry %}
+        <p>Výhra: {{ celkova_vyhra }} €{% if respiny %} (respinov: {{ respiny }}, násobič: x{{ nasobic }}){% endif %}</p>
+        <table>
+            <tr><th>Symbol</th><th>Bubnov</th><th>Spôsobov</th><th>Výhra{% if respiny %} (x{{ nasobic }}){% endif %}</th></tr>
+            {% for v in vyhry %}
+            <tr>
+                <td>{{ v.symbol }}</td>
+                <td>{{ v.dlzka }}</td>
+                <td>{{ v.sposoby }}</td>
+                <td>{{ v.vyhra }} €</td>
+            </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <p>Tentokrát bez výhry, skús znova.</p>
+    {% endif %}
+{% endif %}
+</div>
+
+{% if animacia %}
+    {{ animacia|json_script:"animacia" }}
+{% endif %}
+
+<script>
+(function () {
+    // medzerník = Točiť (musí fungovať aj pri otvorení stránky, preto je pred kontrolou animácie)
+    var forma = document.getElementById('forma');
+    var spinBtn = forma.querySelector('button[name="spin"]');
+
+    function jePole(t) {
+        return t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (jePole(e.target)) return;
+        e.preventDefault();                 // aby medzerník neposúval stránku ani nestlačil focusnuté tlačidlo
+        if (spinBtn.disabled) return;       // točí sa / je otvorené výherné okno
+        forma.requestSubmit(spinBtn);
+    });
+
+    document.addEventListener('keyup', function (e) {
+        if (e.key === ' ' && !jePole(e.target)) e.preventDefault();
+    });
+
+    var dataEl = document.getElementById('animacia');
+    if (!dataEl) {
+        // bez zatočenia (otvorenie stránky, reset) nepotrebujeme pamätať poslednú mriežku
+        try { sessionStorage.removeItem('respin_posledna'); } catch (e) {}
+        return;
+    }
+
+    var A = JSON.parse(dataEl.textContent);
+    var automat = document.getElementById('automat');
+    var valce = Array.from(automat.querySelectorAll('.valec'));
+    var vysledok = document.getElementById('vysledok');
+    var kreditEl = document.getElementById('kredit');
+    var znacka = document.getElementById('znacka');
+    var nasobicEl = document.getElementById('nasobic');
+    var oknoVyhry = document.getElementById('vyhraOkno');
+    var sumaVyhry = document.getElementById('vyhraSuma');
+    var infoVyhry = document.getElementById('vyhraInfo');
+    var nadpisVyhry = document.getElementById('vyhraNadpis');
+    var casticeEl = document.getElementById('castice');
+    var tlacidla = document.querySelectorAll('#forma button');
+    var redukovany = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var sep = kreditEl.dataset.konec.indexOf(',') !== -1 ? ',' : '.';
+
+    function cakaj(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    function formatuj(n) {
+        return n.toFixed(2).replace('.', sep);
+    }
+
+    function kluc(r, c) {
+        return r + ',' + c;
+    }
+
+    function mnozina(zoznam) {
+        return new Set(zoznam.map(function (x) { return kluc(x[0], x[1]); }));
+    }
+
+    // náhodný symbol do pásu (Joker len na bubnoch 2, 3, 4 ako v hre)
+    function nahodny(c) {
+        var zdroj = (c >= 1 && c <= 3) ? A.symboly : A.symboly.slice(0, -1);
+        return zdroj[Math.floor(Math.random() * zdroj.length)];
+    }
+
+    function vytvorBunku(symbol, trieda) {
+        var d = document.createElement('div');
+        d.className = 'bunka' + (symbol === A.joker ? ' joker' : '') + (trieda ? ' ' + trieda : '');
+        d.textContent = symbol;
+        return d;
+    }
+
+    function nastavStaticku(r, c, symbol) {
+        var b = valce[c].children[r];
+        b.textContent = symbol;
+        b.classList.toggle('joker', symbol === A.joker);
+    }
+
+    function nastavZamky(zoznam, predtym) {
+        var teraz = mnozina(zoznam);
+        for (var r = 0; r < 3; r++) {
+            for (var c = 0; c < 5; c++) {
+                var b = valce[c].children[r];
+                var zamknute = teraz.has(kluc(r, c));
+                b.classList.toggle('zamknute', zamknute);
+                if (zamknute && !predtym.has(kluc(r, c))) {
+                    b.classList.remove('zamok-pop');
+                    void b.offsetWidth;
+                    b.classList.add('zamok-pop');
+                }
+            }
+        }
+        return teraz;
+    }
+
+    function nacitajStart() {
+        try {
+            var s = JSON.parse(sessionStorage.getItem('respin_posledna'));
+            if (Array.isArray(s) && s.length === 3 && s.every(function (r) { return Array.isArray(r) && r.length === 5; })) {
+                return s;
+            }
+        } catch (e) {}
+        return A.start;
+    }
+
+    // točenie jedného bubna zhora nadol
+    async function tocBuben(c, prev, target, zamknute, trvanie) {
+        var v = valce[c];
+        var H = v.children[0].getBoundingClientRect().height;
+        var pocet = Math.max(8, Math.round(trvanie / 55));
+
+        var pas = document.createElement('div');
+        pas.className = 'pas';
+        pas.appendChild(vytvorBunku(nahodny(c)));                    // horná rezerva pre odraz
+        for (var r = 0; r < 3; r++) pas.appendChild(vytvorBunku(target[r][c]));   // výsledok
+        for (var i = 0; i < pocet; i++) pas.appendChild(vytvorBunku(nahodny(c))); // točiace sa symboly
+        for (var r2 = 0; r2 < 3; r2++) pas.appendChild(vytvorBunku(prev[r2][c])); // symboly pred točením
+        v.appendChild(pas);
+
+        // zamknuté symboly stoja na mieste nad točiacim sa pásom
+        var klony = [];
+        for (var r3 = 0; r3 < 3; r3++) {
+            if (zamknute.has(kluc(r3, c))) {
+                var k = vytvorBunku(prev[r3][c], 'zamknute klon');
+                k.style.top = (r3 * H) + 'px';
+                k.style.height = H + 'px';
+                v.appendChild(k);
+                klony.push(k);
+            }
+        }
+
+        var start = -(1 + 3 + pocet) * H;
+        var koniec = -H;
+        var anim = pas.animate([
+            { transform: 'translateY(' + start + 'px)', filter: 'blur(3px)', easing: 'cubic-bezier(.35,.1,.3,1)' },
+            { transform: 'translateY(' + (koniec + 0.2 * H) + 'px)', filter: 'blur(0px)', offset: 0.85, easing: 'ease-out' },
+            { transform: 'translateY(' + koniec + 'px)', filter: 'blur(0px)' }
+        ], { duration: trvanie, fill: 'forwards' });
+
+        try { await anim.finished; } catch (e) {}
+
+        for (var r4 = 0; r4 < 3; r4++) nastavStaticku(r4, c, target[r4][c]);
+        pas.remove();
+        klony.forEach(function (k2) { k2.remove(); });
+    }
+
+    // jedno zatočenie (prvé alebo respin)
+    async function krok(i, prev) {
+        var K = A.kroky[i];
+        var zam = mnozina(K.zamknute);
+        var zaklad = i === 0 ? 900 : 700;
+        var rozostup = i === 0 ? 330 : 200;
+        var tocia = [];
+        var poradie = 0;
+
+        for (var c = 0; c < 5; c++) {
+            var vsetkyZamknute = true;
+            for (var r = 0; r < 3; r++) {
+                if (!zam.has(kluc(r, c))) vsetkyZamknute = false;
+            }
+            if (vsetkyZamknute) continue;
+            tocia.push(tocBuben(c, prev, K.mriezka, zam, zaklad + poradie * rozostup));
+            poradie++;
+        }
+        await Promise.all(tocia);
+    }
+
+    // odznak s aktuálnym násobičom v rohu automatu
+    function ukazNasobic(n) {
+        if (n <= 1) {
+            nasobicEl.classList.add('skryte');
+            return;
+        }
+        nasobicEl.textContent = 'x' + n;
+        nasobicEl.classList.remove('skryte', 'pop');
+        void nasobicEl.offsetWidth;
+        nasobicEl.classList.add('pop');
+    }
+
+    // veľký nápis uprostred automatu (RESPIN 1 + násobič)
+    async function ukazZnacku(cisloRespinu, nasobic) {
+        znacka.textContent = '';
+        var hlavny = document.createElement('span');
+        hlavny.textContent = 'RESPIN ' + cisloRespinu;
+        var maly = document.createElement('small');
+        maly.textContent = 'NÁSOBIČ x' + nasobic;
+        znacka.appendChild(hlavny);
+        znacka.appendChild(maly);
+        znacka.classList.remove('ukaz');
+        void znacka.offsetWidth;
+        znacka.classList.add('ukaz');
+        ukazNasobic(nasobic);
+        await cakaj(1000);
+    }
+
+    // úrovne výhry podľa násobku stávky
+    var TIERY = [
+        { min: 0,  nazov: 'VÝHRA',         trvanie: 1800 },
+        { min: 2,  nazov: 'BIG WIN',       trvanie: 2800 },
+        { min: 5,  nazov: 'MEGA WIN',      trvanie: 3800 },
+        { min: 15, nazov: 'EPIC WIN',      trvanie: 5000 },
+        { min: 40, nazov: 'LEGENDARY WIN', trvanie: 6500 }
+    ];
+    var MINCE = ['🪙', '✨', '💰', '⭐'];
+    var stavkaHry = A.stavka || 1;
+    var tierAkt = -1;
+
+    function tierPre(suma) {
+        var x = suma / stavkaHry;
+        var t = 0;
+        for (var i = 0; i < TIERY.length; i++) {
+            if (x >= TIERY[i].min) t = i;
+        }
+        return t;
+    }
+
+    // dážď minci a hviezdičiek vo výhernom okne
+    function castice(n) {
+        for (var i = 0; i < n; i++) {
+            var m = document.createElement('span');
+            m.className = 'minca';
+            m.textContent = MINCE[Math.floor(Math.random() * MINCE.length)];
+            m.style.left = (Math.random() * 96) + '%';
+            m.style.fontSize = (1.2 + Math.random() * 1.3) + 'rem';
+            m.style.animationDuration = (1.8 + Math.random() * 1.8) + 's';
+            m.style.animationDelay = (Math.random() * 0.5) + 's';
+            m.addEventListener('animationend', function () { this.remove(); });
+            casticeEl.appendChild(m);
+        }
+    }
+
+    // nastaví úroveň výhry (nadpis, farby); pri zvýšení spustí efekty
+    function nastavTier(t, efekty) {
+        if (t === tierAkt) return;
+        tierAkt = t;
+        oknoVyhry.dataset.tier = t;
+        nadpisVyhry.textContent = TIERY[t].nazov;
+        if (efekty && !redukovany) {
+            nadpisVyhry.classList.remove('tier-pop');
+            void nadpisVyhry.offsetWidth;
+            nadpisVyhry.classList.add('tier-pop');
+            if (t > 0) castice(10 + t * 8);
+        }
+    }
+
+    // plynulé pripočítavanie čísla (kredit, suma vo výhernom okne)
+    var preskocit = false;      // klik počas počítania = ukáž hneď konečnú sumu
+
+    function animujCislo(el, od, do_, trvanie, pripona, pri) {
+        pripona = pripona || '';
+        return new Promise(function (resolve) {
+            if (do_ <= od || redukovany) {
+                el.textContent = formatuj(do_) + pripona;
+                if (pri) pri(do_);
+                resolve();
+                return;
+            }
+            var zaciatok = performance.now();
+            function snimka(t) {
+                var p = Math.min(1, (t - zaciatok) / trvanie);
+                if (preskocit) p = 1;
+                var e = 1 - (1 - p) * (1 - p);          // jemné spomalenie na konci
+                var hodnota = od + (do_ - od) * e;
+                el.textContent = formatuj(hodnota) + pripona;
+                if (pri) pri(hodnota);
+                if (p < 1) requestAnimationFrame(snimka); else resolve();
+            }
+            requestAnimationFrame(snimka);
+        });
+    }
+
+    // čím vyššia úroveň výhry, tým dlhšie sa pripočítava
+    function trvanieCitania(suma) {
+        return TIERY[tierPre(suma)].trvanie;
+    }
+
+    function pripocitajKredit(od, do_, trvanie) {
+        return animujCislo(kreditEl, od, do_, trvanie || 700);
+    }
+
+    // vyskakovacie okno s výhrou uprostred automatu.
+    // Suma sa postupne pripočítava od 0 € a počas toho stúpa úroveň (VÝHRA -> BIG -> MEGA -> EPIC -> LEGENDARY).
+    // 1. klik dopočíta sumu hneď, ďalší klik okno zavrie (rovnako Enter/Esc/medzerník).
+    function ukazVyhru(suma, respiny, nasobic, od, do_) {
+        return new Promise(function (resolve) {
+            var trvanie = trvanieCitania(suma);
+            var pocita = true;
+            preskocit = false;
+            tierAkt = -1;
+            casticeEl.textContent = '';
+            nastavTier(0, false);
+
+            sumaVyhry.textContent = formatuj(0) + ' €';
+            infoVyhry.textContent = respiny > 0 ? 'Respinov: ' + respiny + ' · násobič x' + nasobic : '';
+            oknoVyhry.classList.remove('skryte', 'ukaz');
+            void oknoVyhry.offsetWidth;
+            oknoVyhry.classList.add('ukaz');
+
+            // počítanie začne, až keď okno vyskočí
+            cakaj(redukovany ? 0 : 550).then(function () {
+                var kreditAnim = pripocitajKredit(od, do_, trvanie);
+                var sumaAnim = animujCislo(sumaVyhry, 0, suma, trvanie, ' €', function (v) {
+                    nastavTier(tierPre(v), true);
+                });
+                return Promise.all([sumaAnim, kreditAnim]);
+            }).then(function () {
+                pocita = false;
+                preskocit = false;
+            });
+
+            function zavri(e) {
+                if (e.type === 'keydown' && ['Enter', 'Escape', ' '].indexOf(e.key) === -1) return;
+                e.preventDefault();
+                if (pocita) {                       // ešte sa počíta: len preskoč na koniec
+                    preskocit = true;
+                    return;
+                }
+                oknoVyhry.removeEventListener('click', zavri);
+                document.removeEventListener('keydown', zavri);
+                oknoVyhry.classList.remove('ukaz');
+                oknoVyhry.classList.add('skryte');
+                casticeEl.textContent = '';
+                sumaVyhry.textContent = formatuj(suma) + ' €';
+                resolve();
+            }
+            oknoVyhry.addEventListener('click', zavri);
+            document.addEventListener('keydown', zavri);
+            oknoVyhry.focus();
+        });
+    }
+
+    async function hraj() {
+        var prev = nacitajStart();
+        var zamky = new Set();
+        var posledna = A.kroky[A.kroky.length - 1].mriezka;
+
+        // začiatočný stav: symboly spred točenia
+        for (var r = 0; r < 3; r++) {
+            for (var c = 0; c < 5; c++) {
+                nastavStaticku(r, c, prev[r][c]);
+                valce[c].children[r].classList.remove('zamknute', 'vyherna', 'zamok-pop');
+            }
+        }
+        tlacidla.forEach(function (b) { b.disabled = true; });
+        vysledok.classList.add('skryte');
+        nasobicEl.classList.add('skryte');
+        kreditEl.textContent = formatuj(A.kredit_po_stavke);
+
+        try {
+            if (redukovany) {
+                // pre ľudí, ktorí majú v systéme vypnuté animácie
+                for (var r2 = 0; r2 < 3; r2++) {
+                    for (var c2 = 0; c2 < 5; c2++) nastavStaticku(r2, c2, posledna[r2][c2]);
+                }
+                nastavZamky(A.zamknute_koniec, zamky);
+                ukazNasobic(A.nasobic);
+            } else {
+                await cakaj(300);
+                for (var i = 0; i < A.kroky.length; i++) {
+                    await krok(i, prev);
+                    prev = A.kroky[i].mriezka;
+                    var dalsie = (i + 1 < A.kroky.length) ? A.kroky[i + 1].zamknute : A.zamknute_koniec;
+                    zamky = nastavZamky(dalsie, zamky);
+                    if (i + 1 < A.kroky.length) {
+                        // padol respin: ukáž nápis, zvýš násobič a hneď sa točí znova
+                        await ukazZnacku(i + 1, i + 2);
+                    }
+                }
+                await cakaj(150);
+            }
+
+            A.vyherne.forEach(function (x) {
+                valce[x[1]].children[x[0]].classList.add('vyherna');
+            });
+            try { sessionStorage.setItem('respin_posledna', JSON.stringify(posledna)); } catch (e) {}
+
+            if (A.vyhra > 0) {
+                await cakaj(redukovany ? 0 : 600);                        // chvíľu nechaj svietiť výherné symboly
+                await ukazVyhru(A.vyhra, A.kroky.length - 1, A.nasobic,
+                                A.kredit_po_stavke, A.kredit);            // čaká na kliknutie
+            } else {
+                await pripocitajKredit(A.kredit_po_stavke, A.kredit);
+            }
+        } finally {
+            kreditEl.textContent = kreditEl.dataset.konec;
+            oknoVyhry.classList.add('skryte');
+            vysledok.classList.remove('skryte');
+            vysledok.classList.add('objav');
+            tlacidla.forEach(function (b) { b.disabled = false; });
+        }
+    }
+
+    hraj();
+})();
+</script>
+
+{% endblock %}

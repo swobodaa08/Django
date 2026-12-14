@@ -1,0 +1,32 @@
+{% extends "ulohy/base.html" %}
+{% block titulok  %}BMI{% endblock %};
+{% block obsah %}
+
+
+<h1>BMI Kalkulačka</h1>
+<form method="post">
+    {% csrf_token %}
+    <label for="vyska">Výška (v centimetroch):</label>
+    <input type="number" step="1" name="vyska" required>
+    <br>
+    <label for="hmotnost">Hmotnosť (v kilogramoch):</label>
+    <input type="number" step="0.1" name="hmotnost" required>
+    <br>
+    <button type="submit">Vypočítať BMI</button>
+</form>
+
+{% if bmi %}
+    <h2>Vaše BMI je: {{ bmi }}</h2>
+    {% if bmi < 18.5 %}
+        <p>Podváha</p>
+    {% elif bmi >= 18.5 and bmi < 25 %}
+        <p>Normálna hmotnosť</p>
+    {% elif bmi >= 25 and bmi < 30 %}
+        <p>Nadváha</p>
+    {% else %}
+        <p>Obezita</p>
+    {% endif %}
+{% endif %}
+
+
+{% endblock %}
